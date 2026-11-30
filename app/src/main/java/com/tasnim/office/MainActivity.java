@@ -31,6 +31,8 @@ import android.widget.Button;
 import android.graphics.Color;
 
 import java.util.Calendar;
+import org.json.JSONObject;
+import android.view.MotionEvent;
 
 public class MainActivity extends Activity {
     private static final String HOME_URL = "https://tasnim-office-system.vercel.app";
@@ -59,6 +61,10 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Color.WHITE);
 
         webView = new WebView(this);
+        webView.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_UP) backAtHome = false;
+            return false;
+        });
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
