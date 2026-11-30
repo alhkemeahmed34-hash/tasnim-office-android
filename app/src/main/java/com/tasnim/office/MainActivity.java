@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
@@ -145,8 +145,7 @@ public class MainActivity extends Activity {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme();
         String host = uri.getHost() == null ? "" : uri.getHost();
         if ("https".equalsIgnoreCase(scheme) &&
-            (host.equals("tasnim-office-system.vercel.app") || host.endsWith(".vercel.app") ||
-             host.equals("supabase.co") || host.endsWith(".supabase.co"))) {
+            (host.equals("tasnim-office-system.vercel.app") || host.equals("ecldmphkqxqicwirbbsy.supabase.co"))) {
             return false;
         }
         if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme) ||
