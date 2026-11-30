@@ -2,15 +2,16 @@ package com.tasnim.office;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.SharedPreferences;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
-import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.View;
-import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
@@ -27,8 +28,9 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Button;
-import android.widget.LinearLayout;
 import android.graphics.Color;
+
+import java.util.Calendar;
 
 public class MainActivity extends Activity {
     private static final String HOME_URL = "https://tasnim-office-system.vercel.app";
@@ -36,51 +38,24 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private FrameLayout offlinePanel;
     private ValueCallback<Uri[]> fileCallback;
-    private SharedPreferences preferences;
-    private Button themeButton;
     private boolean darkMode;
+    private boolean receiverRegistered = false;
     private static final int FILE_CHOOSER_REQUEST = 7101;
+
+    private final BroadcastReceiver clockReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            updateAutomaticTheme();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(Color.rgb(16, 29, 54));
-        getWindow().setNavigationBarColor(Color.rgb(16, 29, 54));
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        updateAutomaticTheme();
 
-        preferences = getSharedPreferences("tasnim_settings", MODE_PRIVATE);
-        darkMode = preferences.getBoolean("dark_mode", false);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
-
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(16, 0, 12, 0);
-        toolbar.setBackgroundColor(Color.rgb(16, 29, 54));
-        TextView appTitle = new TextView(this);
-        appTitle.setText("تسنيم للمحاسبة");
-        appTitle.setTextColor(Color.WHITE);
-        appTitle.setTextSize(17);
-        appTitle.setTypeface(null, android.graphics.Typeface.BOLD);
-        toolbar.addView(appTitle, new LinearLayout.LayoutParams(0, dp(52), 1));
-        themeButton = new Button(this);
-        themeButton.setText(darkMode ? "☀ الوضع النهاري" : "☾ الوضع الليلي");
-        themeButton.setTextSize(12);
-        themeButton.setTextColor(Color.WHITE);
-        themeButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(37, 112, 130)));
-        themeButton.setOnClickListener(v -> {
-            darkMode = !darkMode;
-            preferences.edit().putBoolean("dark_mode", darkMode).apply();
-            applyDarkMode();
-        });
-        toolbar.addView(themeButton, new LinearLayout.LayoutParams(-2, dp(42)));
-        root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(52)));
-
-        FrameLayout content = new FrameLayout(this);
-        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
 
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
@@ -99,7 +74,6 @@ public class MainActivity extends Activity {
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setIndeterminate(false);
-
         offlinePanel = makeOfflinePanel();
 
         webView.setWebViewClient(new WebViewClient() {
@@ -129,6 +103,8 @@ public class MainActivity extends Activity {
                 offlinePanel.setVisibility(View.GONE);
                 webView.setVisibility(View.VISIBLE);
                 progress.setVisibility(View.GONE);
+                installSpaBackSupport();
+                applyWebTheme();
             }
         });
 
@@ -169,34 +145,100 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { }
         });
 
-        content.addView(webView, new FrameLayout.LayoutParams(-1, -1));
-        content.addView(progress, new FrameLayout.LayoutParams(-1, 5));
-        content.addView(offlinePanel, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(progress, new FrameLayout.LayoutParams(-1, dp(3), android.view.Gravity.TOP));
+        root.addView(offlinePanel, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
-        applyDarkMode();
 
-        if (savedInstanceState != null) webView.restoreState(savedInstanceState);
-        else webView.loadUrl(HOME_URL);
+        if (savedInstanceState != null) {
+            if (webView.restoreState(savedInstanceState) == null) webView.loadUrl(HOME_URL);
+        } else {
+            webView.loadUrl(HOME_URL);
+        }
     }
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private void applyDarkMode() {
-        if (webView != null && android.os.Build.VERSION.SDK_INT >= 29) {
+    // Automatic local-phone schedule: dark from 6:00 PM to 5:59 AM.
+    private void updateAutomaticTheme() {
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        boolean shouldBeDark = hour >= 18 || hour < 6;
+        if (darkMode != shouldBeDark) {
+            darkMode = shouldBeDark;
+            applyWebTheme();
+        } else {
+            darkMode = shouldBeDark;
+            updateSystemBars();
+        }
+    }
+
+    private void applyWebTheme() {
+        if (webView != null) {
             WebSettings settings = webView.getSettings();
-            settings.setForceDark(darkMode ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                settings.setAlgorithmicDarkeningAllowed(darkMode);
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                settings.setForceDark(darkMode ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    settings.setAlgorithmicDarkeningAllowed(darkMode);
+                }
             }
+            String js = "(function(){try{" +
+                "document.documentElement.style.colorScheme='" + (darkMode ? "dark" : "light") + "';" +
+                "document.documentElement.classList.toggle('dark'," + darkMode + ");" +
+                "document.body && document.body.classList.toggle('dark'," + darkMode + ");" +
+                "}catch(e){}})();";
+            webView.evaluateJavascript(js, null);
         }
-        if (themeButton != null) {
-            themeButton.setText(darkMode ? "☀ الوضع النهاري" : "☾ الوضع الليلي");
+        updateSystemBars();
+    }
+
+    private void updateSystemBars() {
+        int bar = darkMode ? Color.rgb(12, 20, 36) : Color.rgb(16, 29, 54);
+        getWindow().setStatusBarColor(bar);
+        getWindow().setNavigationBarColor(bar);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            getWindow().getDecorView().setSystemUiVisibility(darkMode ? 0 :
+                (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
         }
-        int barColor = darkMode ? Color.rgb(10, 16, 28) : Color.rgb(16, 29, 54);
-        getWindow().setStatusBarColor(barColor);
-        getWindow().setNavigationBarColor(barColor);
+    }
+
+    // Adds a harmless history entry so Android Back is routed through SPA popstate
+    // instead of immediately asking to close the app on client-side screens.
+    private void installSpaBackSupport() {
+        String js = "(function(){try{" +
+            "if(!window.__tasnimBackInstalled){" +
+            "window.__tasnimBackInstalled=true;" +
+            "history.pushState({__tasnimAndroidRoot:true},'',location.href);" +
+            "window.addEventListener('popstate',function(){setTimeout(function(){" +
+            "try{history.pushState({__tasnimAndroidRoot:true},'',location.href);}catch(e){}" +
+            "},80);});" +
+            "}" +
+            "}catch(e){}})();";
+        webView.evaluateJavascript(js, null);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateAutomaticTheme();
+        if (!receiverRegistered) {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(Intent.ACTION_TIME_TICK);
+            filter.addAction(Intent.ACTION_TIME_CHANGED);
+            filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+            registerReceiver(clockReceiver, filter);
+            receiverRegistered = true;
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (receiverRegistered) {
+            unregisterReceiver(clockReceiver);
+            receiverRegistered = false;
+        }
+        super.onPause();
     }
 
     private boolean routeUrl(Uri uri) {
@@ -271,7 +313,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        webView.saveState(outState);
+        if (webView != null) webView.saveState(outState);
     }
 
     @Override
@@ -290,6 +332,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (receiverRegistered) {
+            unregisterReceiver(clockReceiver);
+            receiverRegistered = false;
+        }
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         if (webView != null) {
             webView.stopLoading();
