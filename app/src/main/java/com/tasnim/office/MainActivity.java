@@ -194,7 +194,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateSystemBars() {
-        int bar = darkMode ? Color.rgb(12, 20, 36) : Color.rgb(16, 29, 54);
+        int bar = darkMode ? Color.rgb(12, 20, 36) : Color.WHITE;
         getWindow().setStatusBarColor(bar);
         getWindow().setNavigationBarColor(bar);
         if (android.os.Build.VERSION.SDK_INT >= 26) {
