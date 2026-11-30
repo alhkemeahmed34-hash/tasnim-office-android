@@ -1,6 +1,8 @@
 package com.tasnim.office;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -25,6 +27,7 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Button;
+import android.widget.LinearLayout;
 import android.graphics.Color;
 
 public class MainActivity extends Activity {
@@ -33,6 +36,9 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private FrameLayout offlinePanel;
     private ValueCallback<Uri[]> fileCallback;
+    private SharedPreferences preferences;
+    private Button themeButton;
+    private boolean darkMode;
     private static final int FILE_CHOOSER_REQUEST = 7101;
 
     @Override
@@ -42,8 +48,39 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(16, 29, 54));
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
-        FrameLayout root = new FrameLayout(this);
+        preferences = getSharedPreferences("tasnim_settings", MODE_PRIVATE);
+        darkMode = preferences.getBoolean("dark_mode", false);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
+
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(16, 0, 12, 0);
+        toolbar.setBackgroundColor(Color.rgb(16, 29, 54));
+        TextView appTitle = new TextView(this);
+        appTitle.setText("تسنيم للمحاسبة");
+        appTitle.setTextColor(Color.WHITE);
+        appTitle.setTextSize(17);
+        appTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        toolbar.addView(appTitle, new LinearLayout.LayoutParams(0, dp(52), 1));
+        themeButton = new Button(this);
+        themeButton.setText(darkMode ? "☀ الوضع النهاري" : "☾ الوضع الليلي");
+        themeButton.setTextSize(12);
+        themeButton.setTextColor(Color.WHITE);
+        themeButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(37, 112, 130)));
+        themeButton.setOnClickListener(v -> {
+            darkMode = !darkMode;
+            preferences.edit().putBoolean("dark_mode", darkMode).apply();
+            applyDarkMode();
+        });
+        toolbar.addView(themeButton, new LinearLayout.LayoutParams(-2, dp(42)));
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(52)));
+
+        FrameLayout content = new FrameLayout(this);
+        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
 
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
@@ -132,13 +169,34 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { }
         });
 
-        root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(progress, new FrameLayout.LayoutParams(-1, 5));
-        root.addView(offlinePanel, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(progress, new FrameLayout.LayoutParams(-1, 5));
+        content.addView(offlinePanel, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+        applyDarkMode();
 
         if (savedInstanceState != null) webView.restoreState(savedInstanceState);
         else webView.loadUrl(HOME_URL);
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void applyDarkMode() {
+        if (webView != null && android.os.Build.VERSION.SDK_INT >= 29) {
+            WebSettings settings = webView.getSettings();
+            settings.setForceDark(darkMode ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                settings.setAlgorithmicDarkeningAllowed(darkMode);
+            }
+        }
+        if (themeButton != null) {
+            themeButton.setText(darkMode ? "☀ الوضع النهاري" : "☾ الوضع الليلي");
+        }
+        int barColor = darkMode ? Color.rgb(10, 16, 28) : Color.rgb(16, 29, 54);
+        getWindow().setStatusBarColor(barColor);
+        getWindow().setNavigationBarColor(barColor);
     }
 
     private boolean routeUrl(Uri uri) {
@@ -218,8 +276,16 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) webView.goBack();
-        else super.onBackPressed();
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("الخروج من تسنيم")
+            .setMessage("هل تريد إغلاق التطبيق؟")
+            .setNegativeButton("البقاء في التطبيق", (dialog, which) -> dialog.dismiss())
+            .setPositiveButton("خروج", (dialog, which) -> finish())
+            .show();
     }
 
     @Override
