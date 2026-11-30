@@ -190,15 +190,15 @@ public class MainActivity extends Activity {
                 if (android.os.Build.VERSION.SDK_INT >= 33) settings.setAlgorithmicDarkeningAllowed(false);
             }
             String css = darkMode
-                ? "html,body{background:#0b1220!important;color:#e8edf5!important;color-scheme:dark!important;}" +
+                ? "html,body{background:#0b1220!important;color:#e5e7eb!important;color-scheme:dark!important;}" +
+                  "body{background:#0b1220!important;}" +
                   "body *{border-color:#334155!important;}" +
-                  "[class*='bg-white'],[class*='bg-gray-50'],[class*='bg-gray-100'],[class*='bg-slate-50'],[class*='bg-slate-100'],[class*='bg-neutral-50'],[class*='bg-zinc-50']{background-color:#172235!important;}" +
-                  "[class*='text-gray-'],[class*='text-slate-'],[class*='text-neutral-'],[class*='text-zinc-']{color:#cbd5e1!important;}" +
-                  "input,textarea,select{background:#172235!important;color:#f1f5f9!important;border-color:#475569!important;}" +
-                  "table thead,th{background:#1e293b!important;color:#e2e8f0!important;}" +
-                  "img,video,canvas{filter:none!important;}"
+                  ".bg-white,.bg-gray-50,.bg-gray-100,.bg-slate-50,.bg-slate-100,.bg-neutral-50,.bg-neutral-100,.bg-zinc-50,.bg-zinc-100{background-color:#172235!important;}" +
+                  "[class~='text-slate-900'],[class~='text-slate-800'],[class~='text-gray-900'],[class~='text-gray-800'],[class~='text-neutral-900'],[class~='text-zinc-900']{color:#e5e7eb!important;}" +
+                  "input,textarea,select{background:#111c2e!important;color:#f8fafc!important;border-color:#475569!important;color-scheme:dark!important;}" +
+                  "table,thead,tbody,tr{background-color:#111c2e!important;color:#e2e8f0!important;}" +
+                  "img,video,canvas,svg{filter:none!important;}"
                 : "html,body{background:#ffffff!important;color:#172033!important;color-scheme:light!important;}" +
-                  "body *{border-color:initial;}" +
                   "input,textarea,select{color-scheme:light!important;}";
             String js = "(function(){try{" +
                 "var old=document.getElementById('tasnim-auto-theme');if(old)old.remove();" +
@@ -340,12 +340,23 @@ public class MainActivity extends Activity {
             showExitDialog();
             return;
         }
-        if (!backAtHome) {
-            backAtHome = true;
-            webView.loadUrl(HOME_URL);
-            return;
-        }
-        showExitDialog();
+        // Keep signed-out users on the login page; do not expose the previous session.
+        webView.evaluateJavascript(
+            "(function(){return !!document.querySelector('input[type=email],input[autocomplete=username],form input[type=password]') && !!document.querySelector('button[type=submit],input[type=submit]');})()",
+            value -> {
+                if ("true".equals(value)) {
+                    webView.clearHistory();
+                    backAtHome = true;
+                    return;
+                }
+                if (!backAtHome) {
+                    backAtHome = true;
+                    webView.loadUrl(HOME_URL);
+                    return;
+                }
+                showExitDialog();
+            }
+        );
     }
 
     private void showExitDialog() {
