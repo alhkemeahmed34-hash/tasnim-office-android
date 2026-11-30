@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private FrameLayout offlinePanel;
     private ValueCallback<Uri[]> fileCallback;
     private boolean darkMode;
+    private boolean backAtHome = false;
     private boolean receiverRegistered = false;
     private static final int FILE_CHOOSER_REQUEST = 7101;
 
@@ -105,6 +106,7 @@ public class MainActivity extends Activity {
                 progress.setVisibility(View.GONE);
                 installSpaBackSupport();
                 applyWebTheme();
+                if (HOME_URL.equals(url)) backAtHome = true;
             }
         });
 
@@ -179,14 +181,24 @@ public class MainActivity extends Activity {
             WebSettings settings = webView.getSettings();
             if (android.os.Build.VERSION.SDK_INT >= 29) {
                 settings.setForceDark(darkMode ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    settings.setAlgorithmicDarkeningAllowed(darkMode);
-                }
+                if (android.os.Build.VERSION.SDK_INT >= 33) settings.setAlgorithmicDarkeningAllowed(false);
             }
+            String css = darkMode
+                ? "html,body{background:#0b1220!important;color:#e8edf5!important;color-scheme:dark!important;}" +
+                  "body *{border-color:#334155!important;}" +
+                  "[class*='bg-white'],[class*='bg-gray-50'],[class*='bg-gray-100'],[class*='bg-slate-50'],[class*='bg-slate-100'],[class*='bg-neutral-50'],[class*='bg-zinc-50']{background-color:#172235!important;}" +
+                  "[class*='text-gray-'],[class*='text-slate-'],[class*='text-neutral-'],[class*='text-zinc-']{color:#cbd5e1!important;}" +
+                  "input,textarea,select{background:#172235!important;color:#f1f5f9!important;border-color:#475569!important;}" +
+                  "table thead,th{background:#1e293b!important;color:#e2e8f0!important;}" +
+                  "img,video,canvas{filter:none!important;}"
+                : "html,body{background:#ffffff!important;color:#172033!important;color-scheme:light!important;}" +
+                  "body *{border-color:initial;}" +
+                  "input,textarea,select{color-scheme:light!important;}";
             String js = "(function(){try{" +
-                "document.documentElement.style.colorScheme='" + (darkMode ? "dark" : "light") + "';" +
+                "var old=document.getElementById('tasnim-auto-theme');if(old)old.remove();" +
+                "var s=document.createElement('style');s.id='tasnim-auto-theme';s.textContent=" +
+                JSONObject.quote(css) + ";document.head.appendChild(s);" +
                 "document.documentElement.classList.toggle('dark'," + darkMode + ");" +
-                "document.body && document.body.classList.toggle('dark'," + darkMode + ");" +
                 "}catch(e){}})();";
             webView.evaluateJavascript(js, null);
         }
@@ -318,10 +330,19 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView == null) {
+            showExitDialog();
             return;
         }
+        if (!backAtHome) {
+            backAtHome = true;
+            webView.loadUrl(HOME_URL);
+            return;
+        }
+        showExitDialog();
+    }
+
+    private void showExitDialog() {
         new AlertDialog.Builder(this)
             .setTitle("الخروج من تسنيم")
             .setMessage("هل تريد إغلاق التطبيق؟")
